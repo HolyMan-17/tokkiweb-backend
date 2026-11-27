@@ -4,8 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import {
+    ALLOWED_IMAGE_WIDTHS,
     saveProductImage,
     deleteProductImage,
+    getResizedProductImagePath,
     toPublicImageUrl,
     toImageKey,
     attachImageUrls
@@ -26,7 +28,7 @@ describe('saveProductImage', () => {
     });
 
     afterEach(async () => {
-        await fs.rm(uploadDir, { recursive: true, force: true });
+        await fs.rm(uploadDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     test('writes a webp file under products/ and returns a matching key', async () => {
@@ -81,7 +83,7 @@ describe('deleteProductImage', () => {
     });
 
     afterEach(async () => {
-        await fs.rm(uploadDir, { recursive: true, force: true });
+        await fs.rm(uploadDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     test('removes the stored file and reports true', async () => {
@@ -112,6 +114,70 @@ describe('deleteProductImage', () => {
     test('returns false for non-string keys', async () => {
         await expect(deleteProductImage(null, { uploadDir })).resolves.toBe(false);
         await expect(deleteProductImage(12345, { uploadDir })).resolves.toBe(false);
+    });
+
+    test('also deletes cached _w400 and _w800 thumbnail variants when present', async () => {
+        const key = await saveProductImage(await makePng(1600), { uploadDir });
+        const filename = key.replace('products/', '');
+
+        const thumb400 = await getResizedProductImagePath(filename, 400, { uploadDir });
+        const thumb800 = await getResizedProductImagePath(filename, 800, { uploadDir });
+        expect(thumb400).not.toBeNull();
+        expect(thumb800).not.toBeNull();
+
+        await expect(deleteProductImage(key, { uploadDir })).resolves.toBe(true);
+        await expect(fs.access(thumb400)).rejects.toThrow();
+        await expect(fs.access(thumb800)).rejects.toThrow();
+    });
+});
+
+describe('getResizedProductImagePath', () => {
+    let uploadDir;
+
+    beforeEach(async () => {
+        uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tokki-thumbs-'));
+    });
+
+    afterEach(async () => {
+        await fs.rm(uploadDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    test('exports allowlisted widths [400, 800]', () => {
+        expect(ALLOWED_IMAGE_WIDTHS).toEqual([400, 800]);
+    });
+
+    test('generates and caches resized WebP thumbnails without enlarging small images', async () => {
+        const largeKey = await saveProductImage(await makePng(1600, 1200), { uploadDir });
+        const largeFilename = largeKey.replace('products/', '');
+
+        const w400Path = await getResizedProductImagePath(largeFilename, 400, { uploadDir });
+        expect(w400Path).toBe(path.join(uploadDir, 'products', '_w400', largeFilename));
+        const meta400 = await sharp(await fs.readFile(w400Path)).metadata();
+        expect(meta400.format).toBe('webp');
+        expect(meta400.width).toBe(400);
+
+        const cachedPath = await getResizedProductImagePath(largeFilename, 400, { uploadDir });
+        expect(cachedPath).toBe(w400Path);
+
+        const smallKey = await saveProductImage(await makePng(300, 300), { uploadDir });
+        const smallFilename = smallKey.replace('products/', '');
+        const w800SmallPath = await getResizedProductImagePath(smallFilename, 800, { uploadDir });
+        const metaSmall = await sharp(await fs.readFile(w800SmallPath)).metadata();
+        expect(metaSmall.width).toBe(300);
+    });
+
+    test('returns null for disallowed widths, invalid filenames, or missing originals', async () => {
+        const key = await saveProductImage(await makePng(1200), { uploadDir });
+        const filename = key.replace('products/', '');
+
+        await expect(getResizedProductImagePath(filename, 320, { uploadDir })).resolves.toBeNull();
+        await expect(getResizedProductImagePath(filename, 1600, { uploadDir })).resolves.toBeNull();
+        await expect(getResizedProductImagePath(filename, NaN, { uploadDir })).resolves.toBeNull();
+        await expect(getResizedProductImagePath('../evil.webp', 400, { uploadDir })).resolves.toBeNull();
+        await expect(getResizedProductImagePath('not-a-uuid.webp', 400, { uploadDir })).resolves.toBeNull();
+        await expect(
+            getResizedProductImagePath('00000000-0000-4000-8000-000000000000.webp', 400, { uploadDir })
+        ).resolves.toBeNull();
     });
 });
 

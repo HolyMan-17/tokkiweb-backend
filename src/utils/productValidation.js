@@ -4,13 +4,15 @@ const isValidDescription = (value) => typeof value === 'string' && value.trim() 
 const isValidQty = (value) => Number.isInteger(value) && value >= 0;
 const isValidCategory = (value) =>
     typeof value === 'string' && value.trim() !== '' && value.trim().length <= 100;
+const isValidDiscountPercent = (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 99;
 
 export const validateProductCreate = (body) => {
     if (body === null || typeof body !== 'object'){
         return { ok: false, message: 'All product fields are required!' };
     }
 
-    const { product_name, product_price, product_description, category, qty_available } = body;
+    const { product_name, product_price, product_description, category, qty_available, discount_percent } = body;
 
     if (!isValidName(product_name) || !isValidPrice(product_price) ||
         !isValidDescription(product_description) || !isValidQty(qty_available)){
@@ -21,6 +23,10 @@ export const validateProductCreate = (body) => {
         return { ok: false, message: 'A valid product category is required.' };
     }
 
+    if (discount_percent !== undefined && !isValidDiscountPercent(discount_percent)){
+        return { ok: false, message: 'discount_percent must be a whole number between 0 and 99.' };
+    }
+
     return { ok: true };
 };
 
@@ -29,7 +35,7 @@ export const validateProductPatch = (body) => {
         return { ok: false, message: 'At least 1 product field needs to be updated.' };
     }
 
-    const { product_name, product_price, product_description, category, qty_available } = body;
+    const { product_name, product_price, product_description, category, qty_available, discount_percent } = body;
 
     if (product_name !== undefined && !isValidName(product_name)){
         return { ok: false, message: 'product_name must be a non-empty string.' };
@@ -50,6 +56,9 @@ export const validateProductPatch = (body) => {
         if (qty_available < 0){
             return { ok: false, message: "Product quantity can't be negative." };
         }
+    }
+    if (discount_percent !== undefined && !isValidDiscountPercent(discount_percent)){
+        return { ok: false, message: 'discount_percent must be a whole number between 0 and 99.' };
     }
 
     return { ok: true };

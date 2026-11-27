@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS tokki_shop.products
     product_id serial NOT NULL,
     product_name character varying NOT NULL,
     product_price numeric(9, 2) NOT NULL,
+    discount_percent integer NOT NULL DEFAULT 0 CONSTRAINT products_discount_percent_check CHECK (discount_percent BETWEEN 0 AND 99),
     product_description text NOT NULL,
     category character varying(100) NOT NULL DEFAULT 'Otros',
     qty_available integer NOT NULL DEFAULT 0,
@@ -216,5 +217,23 @@ BEGIN
             ADD CONSTRAINT orders_delivery_type_check
             CHECK (delivery_type IN ('envio_nacional', 'delivery', 'retiro_tienda'))
             NOT VALID;
+    END IF;
+END $$;
+
+-- Product percentage discounts (0 = none, 1..99 = % off; zero-downtime in PG 11+)
+ALTER TABLE tokki_shop.products
+    ADD COLUMN IF NOT EXISTS discount_percent integer NOT NULL DEFAULT 0;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'products_discount_percent_check'
+          AND conrelid = 'tokki_shop.products'::regclass
+    ) THEN
+        ALTER TABLE tokki_shop.products
+            ADD CONSTRAINT products_discount_percent_check
+            CHECK (discount_percent BETWEEN 0 AND 99);
     END IF;
 END $$;

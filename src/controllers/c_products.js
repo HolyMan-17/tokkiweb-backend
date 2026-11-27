@@ -209,7 +209,7 @@ export const productsController = {
             if (typeof category === 'string' && category.trim() !== ''){
                 prodsquery = await db.query(
                     `
-                    SELECT product_id, product_name, product_price, product_description, category, qty_available, in_stock,
+                    SELECT product_id, product_name, product_price, discount_percent, product_description, category, qty_available, in_stock,
                         COALESCE((
                             SELECT array_agg(pi.image_key ORDER BY pi.sort_order)
                             FROM tokki_shop.product_images pi
@@ -223,7 +223,7 @@ export const productsController = {
             } else {
                 prodsquery = await db.query(
                     `
-                    SELECT product_id, product_name, product_price, product_description, category, qty_available, in_stock,
+                    SELECT product_id, product_name, product_price, discount_percent, product_description, category, qty_available, in_stock,
                         COALESCE((
                             SELECT array_agg(pi.image_key ORDER BY pi.sort_order)
                             FROM tokki_shop.product_images pi
@@ -251,7 +251,7 @@ export const productsController = {
             }
             const querytext =
                 `
-                SELECT product_id, product_name, product_price, product_description, category, qty_available, in_stock,
+                SELECT product_id, product_name, product_price, discount_percent, product_description, category, qty_available, in_stock,
                     COALESCE((
                         SELECT array_agg(pi.image_key ORDER BY pi.sort_order)
                         FROM tokki_shop.product_images pi
@@ -273,18 +273,18 @@ export const productsController = {
     async createProduct(req, res, next){
         const dbClient = await db.getClient();
         try{
-            const {product_name, product_price, product_description, category, qty_available} = req.body;
+            const {product_name, product_price, product_description, category, qty_available, discount_percent = 0} = req.body;
             const check = validateProductCreate(req.body);
             if (!check.ok){
                 return res.status(400).json({success: false, message: check.message})
             }
             const in_stock = qty_available > 0 ? true : false;
             const createQuery = `INSERT INTO
-            tokki_shop.products(product_name, product_price, product_description, category, qty_available, in_stock)
-            VALUES($1, $2, $3, $4, $5, $6)
-            RETURNING product_id, product_name, product_price, product_description, category, qty_available, in_stock, is_archived;
+            tokki_shop.products(product_name, product_price, product_description, category, qty_available, in_stock, discount_percent)
+            VALUES($1, $2, $3, $4, $5, $6, $7)
+            RETURNING product_id, product_name, product_price, discount_percent, product_description, category, qty_available, in_stock, is_archived;
             `;
-            const values = [product_name, product_price, product_description, category.trim(), qty_available, in_stock];
+            const values = [product_name, product_price, product_description, category.trim(), qty_available, in_stock, discount_percent];
             await dbClient.query('BEGIN');
             const resultQuery = await dbClient.query(createQuery, values);
             await dbClient.query('COMMIT');
@@ -309,7 +309,7 @@ export const productsController = {
             if (!productId){
                 return res.status(400).json({success: false, message: "Invalid ID format."});
             }
-            const {product_name, product_price, product_description, category, qty_available} = req.body;
+            const {product_name, product_price, product_description, category, qty_available, discount_percent} = req.body;
 
             const check = validateProductPatch(req.body);
             if (!check.ok){
@@ -330,7 +330,7 @@ export const productsController = {
 
 
             if(product_name === undefined && product_price === undefined && product_description === undefined &&
-                qty_available === undefined && category === undefined){
+                qty_available === undefined && category === undefined && discount_percent === undefined){
                 return res.status(400).json({success: false, message: "At least 1 product field needs to be updated."})
             }
 
@@ -341,15 +341,16 @@ export const productsController = {
             const updatedDescription = product_description !== undefined ? product_description : checkQuery.rows[0].product_description;
             const updatedCategory = category !== undefined ? category.trim() : checkQuery.rows[0].category;
             const updatedQuantity = qty_available !== undefined ? qty_available : checkQuery.rows[0].qty_available;
+            const updatedDiscount = discount_percent !== undefined ? discount_percent : checkQuery.rows[0].discount_percent;
             const updatedStockStatus = updatedQuantity > 0 ? true : false
 
             const updateQuery = `
             UPDATE tokki_shop.products
-            SET product_name = $1, product_price = $2, product_description = $3, category = $4, qty_available = $5, in_stock = $6
-            WHERE product_id = $7
-            RETURNING product_id, product_name, product_price, product_description, category, qty_available, in_stock;
+            SET product_name = $1, product_price = $2, product_description = $3, category = $4, qty_available = $5, in_stock = $6, discount_percent = $7
+            WHERE product_id = $8
+            RETURNING product_id, product_name, product_price, discount_percent, product_description, category, qty_available, in_stock;
             `
-            const values = [updatedName, updatedPrice, updatedDescription, updatedCategory, updatedQuantity, updatedStockStatus, productId];
+            const values = [updatedName, updatedPrice, updatedDescription, updatedCategory, updatedQuantity, updatedStockStatus, updatedDiscount, productId];
 
             await dbClient.query('BEGIN');
             const resQuery = await dbClient.query(updateQuery, values);

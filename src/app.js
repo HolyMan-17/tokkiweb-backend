@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import { clerkMiddleware } from '@clerk/express';
-import { resolveUploadDir } from './utils/storage.js';
+import { ALLOWED_IMAGE_WIDTHS, getResizedProductImagePath, resolveUploadDir } from './utils/storage.js';
 import * as db from './config/db.js';
 import { globalLimiter } from './middleware/rateLimit.js';
 import apiRouter from './routes/index.js';
@@ -59,7 +59,31 @@ app.use(
 
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
-app.use('/images', express.static(resolveUploadDir(), { maxAge: '7d', immutable: true }));
+app.get('/images/products/:filename', async (req, res, next) => {
+    if (req.query.w === undefined){
+        return next();
+    }
+    const width = Number(req.query.w);
+    if (!Number.isInteger(width) || !ALLOWED_IMAGE_WIDTHS.includes(width)){
+        return next();
+    }
+    try{
+        const resizedPath = await getResizedProductImagePath(req.params.filename, width);
+        if (!resizedPath){
+            return next();
+        }
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.type('image/webp');
+        return res.sendFile(resizedPath, (err) => {
+            if (err && !res.headersSent){
+                next();
+            }
+        });
+    }catch{
+        return next();
+    }
+});
+app.use('/images', express.static(resolveUploadDir(), { maxAge: '365d', immutable: true }));
 app.use(clerkMiddleware());
 app.use('/api', globalLimiter, apiRouter);
 

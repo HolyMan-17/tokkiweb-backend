@@ -17,6 +17,7 @@ SELECT
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock,
     COALESCE((
@@ -39,6 +40,7 @@ GROUP BY
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock
 ORDER BY units_sold DESC, total_revenue DESC, p.product_id ASC
@@ -51,6 +53,7 @@ SELECT
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock,
     COALESCE((
@@ -73,6 +76,7 @@ GROUP BY
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock
 ORDER BY total_revenue DESC, units_sold DESC, p.product_id ASC
@@ -85,6 +89,7 @@ SELECT
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock,
     COALESCE((
@@ -108,6 +113,7 @@ GROUP BY
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock
 ORDER BY units_sold DESC, total_revenue DESC, p.product_id ASC
@@ -120,6 +126,7 @@ SELECT
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock,
     COALESCE((
@@ -143,6 +150,7 @@ GROUP BY
     p.product_name,
     p.category,
     p.product_price,
+    p.discount_percent,
     p.qty_available,
     p.in_stock
 ORDER BY total_revenue DESC, units_sold DESC, p.product_id ASC
@@ -217,6 +225,7 @@ export async function fetchTopProducts(
     return attachImageUrls(rows).map((row) => ({
         ...row,
         product_price: String(row.product_price),
+        discount_percent: Number(row.discount_percent ?? 0),
         qty_available: Number(row.qty_available),
         units_sold: Number(row.units_sold),
         orders_count: Number(row.orders_count),

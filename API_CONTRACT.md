@@ -63,6 +63,7 @@ Retrieves all non-archived products available in the store catalog.
       "product_id": 1,
       "product_name": "Tokki Hoodie",
       "product_price": "49.99",
+      "discount_percent": 20,
       "product_description": "Comfortable oversized cotton hoodie",
       "category": "Ropa",
       "qty_available": 25,
@@ -78,6 +79,8 @@ Retrieves all non-archived products available in the store catalog.
 ```
 
 > **Gallery semantics (all product reads):** `product_image_urls` is the ordered gallery (max 5); index 0 is the **cover** (portada) shown on cards, grids, and Open Graph previews. `product_image_url` is kept as a convenience alias equal to `product_image_urls[0] ?? null`.
+>
+> **Discount semantics:** `discount_percent` is an integer in `0..99` (`0` = no discount). `product_price` always stores the base original price (`"49.99"`). Effective price calculation in cents: `Math.round(Math.round(Number(product_price) * 100) * (100 - discount_percent) / 100) / 100`.
 
 #### Response `200 OK` (empty catalog)
 ```json
@@ -106,6 +109,7 @@ Retrieves details for a specific active product by its ID.
     "product_id": 1,
     "product_name": "Tokki Hoodie",
     "product_price": "49.99",
+    "discount_percent": 20,
     "product_description": "Comfortable oversized cotton hoodie",
     "category": "Ropa",
     "qty_available": 25,
@@ -140,11 +144,14 @@ Adds a new product to the catalog. Automatically calculates `in_stock = true` if
 {
   "product_name": "Tokki T-Shirt",
   "product_price": 24.99,
+  "discount_percent": 15,
   "product_description": "100% organic cotton graphic tee",
   "category": "Ropa",
   "qty_available": 50
 }
 ```
+
+**Discount rules:** `discount_percent` is optional (defaults to `0`). When provided, must be a whole number `0–99` (`0` = no discount).
 
 **Category rules:** required, non-empty string, max 100 chars. Stored as the display name exactly as sent (frontend matches `p.category === CATEGORIES[i].name`), so send values from the frontend's `CATEGORIES` list. Defaults to `'Otros'` at the DB level only for rows created outside this endpoint.
 
@@ -156,6 +163,7 @@ Adds a new product to the catalog. Automatically calculates `in_stock = true` if
     "product_id": 2,
     "product_name": "Tokki T-Shirt",
     "product_price": "24.99",
+    "discount_percent": 15,
     "product_description": "100% organic cotton graphic tee",
     "category": "Ropa",
     "qty_available": 50,
@@ -176,7 +184,7 @@ Adds a new product to the catalog. Automatically calculates `in_stock = true` if
   "message": "All product fields are required!"
 }
 ```
-Other messages: `"A valid product category is required."` (missing/empty/over-100-chars category), `"Product quantity must be a whole number."` (non-integer `qty_available`). Field types are enforced strictly: `product_price` must be a positive finite number, `qty_available` a non-negative integer, names/descriptions non-empty strings.
+Other messages: `"A valid product category is required."` (missing/empty/over-100-chars category), `"Product quantity must be a whole number."` (non-integer `qty_available`), `"discount_percent must be a whole number between 0 and 99."`. Field types are enforced strictly: `product_price` must be a positive finite number, `qty_available` a non-negative integer, optional `discount_percent` a whole number `0–99`, names/descriptions non-empty strings.
 
 ---
 
@@ -192,6 +200,7 @@ Updates specific details of an existing product. If `qty_available` is modified,
 ```json
 {
   "product_price": 19.99,
+  "discount_percent": 20,
   "category": "Ropa",
   "qty_available": 10
 }
@@ -205,6 +214,7 @@ Updates specific details of an existing product. If `qty_available` is modified,
     "product_id": 2,
     "product_name": "Tokki T-Shirt",
     "product_price": "19.99",
+    "discount_percent": 20,
     "product_description": "100% organic cotton graphic tee",
     "category": "Ropa",
     "qty_available": 10,
@@ -226,7 +236,7 @@ Updates specific details of an existing product. If `qty_available` is modified,
   "message": "At least 1 product field needs to be updated."
 }
 ```
-Provided fields are type-validated before any DB access: `"product_name must be a non-empty string."`, `"product_description must be a non-empty string."`, `"product_price must be a positive number."`, `"Product quantity must be a whole number."`, `"Product quantity can't be negative."`, `"A valid product category is required."`. Invalid values are rejected — never silently ignored.
+Provided fields are type-validated before any DB access: `"product_name must be a non-empty string."`, `"product_description must be a non-empty string."`, `"product_price must be a positive number."`, `"Product quantity must be a whole number."`, `"Product quantity can't be negative."`, `"A valid product category is required."`, `"discount_percent must be a whole number between 0 and 99."`. Invalid values are rejected — never silently ignored.
 
 #### Response `404 Not Found`
 Product does not exist:
@@ -470,7 +480,7 @@ Processes a full checkout: finds/creates the client keyed on cédula, registers/
   "message": "Order has been successfully created."
 }
 ```
-**Note:** every new order is created with `status: 'pending'` by the database default.
+**Note:** every new order is created with `status: 'pending'` by the database default. Line item unit prices and `total_amount` reflect each product's active `discount_percent` at checkout time (`product_price` snapshotted into `order_items`).
 
 #### Response `400 Bad Request`
 Any of: missing `client_info`/`delivery_type`/`payment_method`/`items` (`"All fields are required."`); missing client `name`/`last_name`/`tlf_num`/`cedula` (`"All client info fields are required."`); malformed cédula (`"Invalid cedula format."`); invalid phone number (`"Phone number must be a valid international format."`); `delivery_type` not one of the allowed slugs (`"delivery_type must be one of: envio_nacional, delivery, retiro_tienda."`); empty/malformed `items` (`"Each item needs a valid product_id and a positive whole product_qty."` — checked before any stock locking); insufficient stock.
@@ -794,6 +804,7 @@ Aggregates real units sold and historical revenue across **approved** orders (`o
       "product_name": "Bálsamo Labial Fresa",
       "category": "Maquillaje",
       "product_price": "5.00",
+      "discount_percent": 0,
       "qty_available": 2,
       "in_stock": true,
       "product_image_urls": [

@@ -1,14 +1,16 @@
-import * as db from '../config/db.js';
+import * as defaultDb from '../config/db.js';
 import { normalizeAndValidatePhone, normalizeAndValidateCedula } from '../utils/validate.js';
 import { syncClientAndPhone } from '../utils/clientSync.js';
 import { fetchOrderReceipt } from '../utils/orderReceipt.js';
 import { upsertAdminUser } from '../middleware/auth.js';
 import { validateOrderItems } from '../utils/productValidation.js';
 import { parseIdParam, parseUuidParam } from '../utils/params.js';
+import { computeEffectivePriceCents } from '../utils/pricing.js';
 
 const ALLOWED_DELIVERY_TYPES = ['envio_nacional', 'delivery', 'retiro_tienda'];
 
-export const ordersController = {
+export function createOrdersController({ db = defaultDb, syncClient = syncClientAndPhone } = {}) {
+return {
     async createOrder(req, res, next) {
         const dbClient = await db.getClient();
         try{
@@ -41,18 +43,18 @@ export const ordersController = {
 
             await dbClient.query('BEGIN');
 
-            const client_id = await syncClientAndPhone(dbClient, {
+            const client_id = await syncClient(dbClient, {
                 cedula: normalizedCedula,
                 name: client_info.name,
                 last_name: client_info.last_name,
                 phone: normalizedPhone
             });
 
-            let total_amount = 0.00;
+            let totalCents = 0;
             const ordered_items = [];
             for (const i of items){
                 const prod_info = await dbClient.query(`
-                    SELECT product_name, product_price, qty_available 
+                    SELECT product_name, product_price, discount_percent, qty_available 
                     FROM tokki_shop.products 
                     WHERE product_id=$1 FOR UPDATE;
                     `, [i.product_id])
@@ -74,11 +76,16 @@ export const ordersController = {
                     await dbClient.query('ROLLBACK');
                     return res.status(400).json({"success": false, "message": "Requested quantity is not available in the stock."})
                 }
-                total_amount += (i.product_qty * prod_info.rows[0].product_price);
-                ordered_items.push({"id": i.product_id, "name": prod_info.rows[0].product_name, "ordered_qty": i.product_qty, "price": prod_info.rows[0].product_price})
-                
+                const unitCents = computeEffectivePriceCents(
+                    prod_info.rows[0].product_price,
+                    prod_info.rows[0].discount_percent
+                );
+                const unitPrice = (unitCents / 100).toFixed(2);
+                totalCents += i.product_qty * unitCents;
+                ordered_items.push({"id": i.product_id, "name": prod_info.rows[0].product_name, "ordered_qty": i.product_qty, "price": unitPrice});
             }
 
+            const total_amount = totalCents / 100;
             const orderValues = [client_id, normalizedPhone, delivery_type, total_amount, payment_method, null, 'pending'];
             const orderQuery = await dbClient.query(`
                 INSERT INTO tokki_shop.orders(client_id, contact_phone, delivery_type, total_amount, payment_method, processed_by, status, created_at) 
@@ -346,5 +353,8 @@ export const ordersController = {
             next(err);
         }
     }
+};
 }
+
+export const ordersController = createOrdersController();
 

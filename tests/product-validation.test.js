@@ -58,6 +58,19 @@ describe('validateProductCreate', () => {
         expect(validateProductCreate({ ...validCreate, category: 'x'.repeat(101) }).ok).toBe(false);
     });
 
+    test('validates optional discount_percent as integer 0..99', () => {
+        expect(validateProductCreate({ ...validCreate, discount_percent: 0 })).toEqual({ ok: true });
+        expect(validateProductCreate({ ...validCreate, discount_percent: 15 })).toEqual({ ok: true });
+        expect(validateProductCreate({ ...validCreate, discount_percent: 99 })).toEqual({ ok: true });
+
+        expect(validateProductCreate({ ...validCreate, discount_percent: -1 }).ok).toBe(false);
+        expect(validateProductCreate({ ...validCreate, discount_percent: 100 }).ok).toBe(false);
+        expect(validateProductCreate({ ...validCreate, discount_percent: 12.5 }).ok).toBe(false);
+        expect(validateProductCreate({ ...validCreate, discount_percent: '20' }).ok).toBe(false);
+        expect(validateProductCreate({ ...validCreate, discount_percent: null }).ok).toBe(false);
+        expect(validateProductCreate({ ...validCreate, discount_percent: NaN }).ok).toBe(false);
+    });
+
     test('error results carry a message string', () => {
         const r = validateProductCreate({ ...validCreate, product_price: -1 });
         expect(typeof r.message).toBe('string');
@@ -74,6 +87,9 @@ describe('validateProductPatch', () => {
         expect(validateProductPatch({ product_price: 9.99 })).toEqual({ ok: true });
         expect(validateProductPatch({ qty_available: 0 })).toEqual({ ok: true });
         expect(validateProductPatch({ product_name: 'Nuevo', category: 'Ropa' })).toEqual({ ok: true });
+        expect(validateProductPatch({ discount_percent: 0 })).toEqual({ ok: true });
+        expect(validateProductPatch({ discount_percent: 25 })).toEqual({ ok: true });
+        expect(validateProductPatch({ discount_percent: 99 })).toEqual({ ok: true });
     });
 
     test('rejects bad types on provided fields only', () => {
@@ -83,6 +99,11 @@ describe('validateProductPatch', () => {
         expect(validateProductPatch({ product_name: '' }).ok).toBe(false);
         expect(validateProductPatch({ product_description: 123 }).ok).toBe(false);
         expect(validateProductPatch({ category: 'x'.repeat(101) }).ok).toBe(false);
+        expect(validateProductPatch({ discount_percent: -1 }).ok).toBe(false);
+        expect(validateProductPatch({ discount_percent: 100 }).ok).toBe(false);
+        expect(validateProductPatch({ discount_percent: 10.5 }).ok).toBe(false);
+        expect(validateProductPatch({ discount_percent: '15' }).ok).toBe(false);
+        expect(validateProductPatch({ discount_percent: null }).ok).toBe(false);
     });
 });
 
