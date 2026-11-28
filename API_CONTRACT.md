@@ -5,7 +5,7 @@
 **Version:** 0.11.0 *(unreleased — adds `GET /api/analytics/top-products`; `0.10.0` in production since 2026-11-13)*  
 **Base URL:** `http://localhost:3000/api`  
 **Content-Type:** `application/json`
-**Auth:** Clerk session tokens. Admin endpoints require `Authorization: Bearer <token>` (token from the frontend's `useAuth().getToken()`), and the Clerk user must have `publicMetadata.role` of `owner` or `tech`. Public endpoints: product GETs + `POST /api/orders` (guest checkout) + `GET /api/orders/receipt/:order_token` (secure order confirmation receipt). Missing/invalid token on protected routes → `401`; authenticated but not admin → `403`, both in the standard envelope:
+**Auth:** Clerk session tokens. Admin endpoints require `Authorization: Bearer <token>` (token from the frontend's `useAuth().getToken()`), and the Clerk user must have `publicMetadata.role` of `owner` or `tech` (except `PATCH /api/settings`, which requires `role === 'tech'` exclusively). Public endpoints: product GETs + `GET /api/settings` + `POST /api/orders` (guest checkout) + `GET /api/orders/receipt/:order_token` (secure order confirmation receipt). Missing/invalid token on protected routes → `401`; authenticated without required role → `403`, both in the standard envelope:
 
 ```json
 { "success": false, "message": "Authentication required." }
@@ -831,7 +831,79 @@ Standard Clerk admin auth errors when missing/invalid token (`401`) or missing `
 
 ---
 
-## 🧭 4. Status Lifecycle Summary
+## ⚙️ 4. Site Settings API (`/api/settings`)
+
+### 4.1 Get Site Settings (Public)
+
+Returns storefront-wide site settings (such as the currently active seasonal event and enabled storefront surfaces), merging persisted rows from `tokki_shop.site_settings` onto safe defaults.
+
+* **Method:** `GET`
+* **Path:** `/api/settings` *(public — no auth required)*
+* **Headers:** `Accept: application/json`
+* **Response Header:** `Cache-Control: public, max-age=15`
+* **Request Body:** None
+
+#### Response `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "active_event": null,
+    "event_surfaces": {
+      "notice": true,
+      "hero": false
+    }
+  }
+}
+```
+
+### 4.2 Update Site Settings (Tech-Only)
+
+Partially updates allowlisted settings in `tokki_shop.site_settings`. `event_surfaces` merges onto the existing persisted object inside a transaction (`SELECT ... FOR UPDATE`), so updating only `notice` or `hero` preserves the other boolean.
+
+* **Method:** `PATCH`
+* **Path:** `/api/settings` *(protected — Clerk Bearer JWT with `publicMetadata.role === 'tech'` ONLY)*
+* **Headers:** `Content-Type: application/json`, `Authorization: Bearer <token>`
+
+#### Request Body (strict allowlist; at least one key required)
+```json
+{
+  "active_event": "christmas",
+  "event_surfaces": {
+    "notice": true,
+    "hero": true
+  }
+}
+```
+
+* `active_event`: `null` or string matching `/^[a-z0-9_-]{1,32}$/`
+* `event_surfaces`: plain object with optional boolean `notice` and/or optional boolean `hero` (at least one key required when provided)
+
+#### Response `200 OK`
+Returns the full normalized settings object (`Cache-Control: no-store`):
+```json
+{
+  "success": true,
+  "data": {
+    "active_event": "christmas",
+    "event_surfaces": {
+      "notice": true,
+      "hero": true
+    }
+  }
+}
+```
+
+#### Response `400 Bad Request`
+Rejected on non-object or empty body, unknown top-level keys, unknown `event_surfaces` keys, non-boolean surface flags, or invalid `active_event` slug.
+
+#### Response `401 Unauthorized` / `403 Forbidden`
+* `401`: missing/invalid Clerk session token (`"Authentication required."`).
+* `403`: authenticated user without `publicMetadata.role === 'tech'` (including `'owner'`) (`"Insufficient permissions."`).
+
+---
+
+## 🧭 5. Status Lifecycle Summary
 
 ```
             create                /cancel              /approve

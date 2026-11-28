@@ -91,6 +91,14 @@ CREATE TABLE IF NOT EXISTS tokki_shop.order_items (
     product_price DECIMAL(9, 2) NOT NULL
 );
 
+-- 7b. SITE SETTINGS (Key-value store for storefront settings & seasonal events)
+CREATE TABLE IF NOT EXISTS tokki_shop.site_settings
+(
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 COMMIT;
 
 -- 8. Migrations for pre-existing databases (idempotent)
@@ -237,3 +245,11 @@ BEGIN
             CHECK (discount_percent BETWEEN 0 AND 99);
     END IF;
 END $$;
+
+-- Site settings key-value store (seasonal events & feature flags; idempotent)
+CREATE TABLE IF NOT EXISTS tokki_shop.site_settings
+(
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

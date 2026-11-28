@@ -105,6 +105,12 @@ Ordered gallery for each product; `sort_order` 0 is the cover (portada). Introdu
 * `created_at` (TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP)
 * Constraints: `UNIQUE (product_id, sort_order)` (guards the 5-image cap against concurrent uploads) + index on `product_id`
 
+### H. `site_settings` Table (Storefront Feature & Seasonal Event Configuration)
+Key-value JSONB configuration store introduced by `src/schema/migrations/2026-11-28-site-settings.sql`.
+* `key` (TEXT PRIMARY KEY) -- allowlisted setting keys (`'active_event'`, `'event_surfaces'`)
+* `value` (JSONB NOT NULL) -- JSON value for the setting
+* `updated_at` (TIMESTAMPTZ NOT NULL DEFAULT NOW())
+
 
 ---
 

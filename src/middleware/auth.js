@@ -1,23 +1,28 @@
-import { getAuth, clerkClient } from '@clerk/express';
+import { getAuth as defaultGetAuth, clerkClient as defaultClerkClient } from '@clerk/express';
 
-const ALLOWED_ROLES = ['owner', 'tech'];
+const ALLOWED_ADMIN_ROLES = ['owner', 'tech'];
+const ALLOWED_TECH_ROLES = ['tech'];
 const ROLE_TO_USER_TYPE = {
     owner: 'shop_owner',
     tech: 'tech_admin'
 };
 
-export const requireAdmin = async (req, res, next) => {
+export const createRequireRole = (
+    allowedRoles,
+    { getAuth = defaultGetAuth, clerkClient = defaultClerkClient } = {}
+) => async (req, res, next) => {
     try {
-        const { userId } = getAuth(req);
+        const auth = getAuth(req);
+        const userId = auth?.userId;
 
         if (!userId) {
             return res.status(401).json({ success: false, message: 'Authentication required.' });
         }
 
         const user = await clerkClient.users.getUser(userId);
-        const role = user.publicMetadata?.role;
+        const role = user?.publicMetadata?.role;
 
-        if (!ALLOWED_ROLES.includes(role)) {
+        if (!allowedRoles.includes(role)) {
             return res.status(403).json({ success: false, message: 'Insufficient permissions.' });
         }
 
@@ -32,6 +37,9 @@ export const requireAdmin = async (req, res, next) => {
         next(err);
     }
 };
+
+export const requireAdmin = createRequireRole(ALLOWED_ADMIN_ROLES);
+export const requireTech = createRequireRole(ALLOWED_TECH_ROLES);
 
 export const upsertAdminUser = async (dbExecutor, adminUser) => {
     await dbExecutor.query(

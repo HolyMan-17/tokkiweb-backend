@@ -63,12 +63,13 @@ Always pass user-supplied phones through `normalizeAndValidatePhone(country_code
 Primary client identifier (`clients.cedula VARCHAR(12) UNIQUE NOT NULL`). Always pass user-supplied values through `normalizeAndValidateCedula(raw)` → canonical `"V-12345678"`. Required for all checkouts. Missing cédula returns `400` `"All client info fields are required."`; malformed values return `400` `"Invalid cedula format."`. Clients are keyed primarily on `cedula` during checkout lookup/creation.
 
 ### Auth & IDOR Security Rule
-- `clerkMiddleware()` runs in `src/app.js`; protected routes chain `requireAdmin` (`src/middleware/auth.js`).
+- `clerkMiddleware()` runs in `src/app.js`; protected routes chain `requireAdmin` or `requireTech` (`src/middleware/auth.js`, built via `createRequireRole`).
 - `requireAdmin`: no session → `401`; Clerk user's `publicMetadata.role` must be `'owner'` or `'tech'` (same values the frontend sets in Clerk Dashboard) → else `403`; on success stashes `req.adminUser = { clerk_user_id, email, user_type }`.
+- `requireTech`: no session → `401`; requires `publicMetadata.role === 'tech'` exclusively (`'owner'` and all other roles get `403`). Used to protect `PATCH /api/settings`.
 - Role → DB mapping: `owner`→`shop_owner`, `tech`→`tech_admin`. Admin users are lazily upserted into `tokki_shop.users` when they cancel/approve orders, and that id lands in `orders.processed_by`.
 - **Do NOT use `requireAuth()`** from `@clerk/express` v2 — it's deprecated and redirects browsers instead of returning JSON 401.
 - **IDOR Protection Rule:** `GET /api/orders/:order_id` is STRICTLY admin-only (`requireAdmin`) to prevent enumeration/scraping of customer PII. Public guest receipt access MUST use the cryptographically unguessable capability URL: `GET /api/orders/receipt/:order_token` (UUIDv4).
-- Public endpoints: product GETs + `POST /api/orders` (guest checkout) + `GET /api/orders/receipt/:order_token` (secure order receipt). Everything else requires an admin session token.
+- Public endpoints: product GETs + `GET /api/settings` + `POST /api/orders` (guest checkout) + `GET /api/orders/receipt/:order_token` (secure order receipt). Everything else requires an admin session token.
 
 ### Delivery & Payment Projections
 `orders.delivery_type` and `orders.payment_method` must always be projected and returned across all order queries (`getSingleOrder`, `getOrderReceipt`, `getAllOrders`, `getClientHistory`) so both storefront receipts and admin backoffice modals display fulfillment and payment methods without extra requests.
@@ -111,19 +112,22 @@ Unit tests live in `tests/*.test.js` (Jest, ESM via `--experimental-vm-modules`)
 server.js                  entrypoint: dotenv, DB ping, listen
 src/app.js                 express app: cors, json parsing, clerkMiddleware, /api router, 404 + global error handler
 src/config/db.js           pool adapter: query() / getClient()
-src/middleware/auth.js     requireAdmin (Clerk role check) + users-table upsert helper
+src/middleware/auth.js     createRequireRole, requireAdmin, requireTech + users-table upsert helper
 src/middleware/upload.js   product-image upload gate: multer memory + mime/magic-byte validation
-src/routes/index.js        mounts /products, /orders, /analytics
+src/routes/index.js        mounts /products, /orders, /analytics, /settings
 src/routes/products.js     product routes (CRUD + gallery images: add / remove-by-URL / reorder + legacy cover endpoints)
 src/routes/orders.js       order routes (incl. /receipt/:order_token, /client/:id, /:id/cancel, /:id/approve)
 src/routes/analytics.js    admin analytics routes (/top-products)
+src/routes/settings.js     site settings routes (GET public, PATCH tech-only)
 src/controllers/c_products.js   catalog CRUD + soft delete + image gallery orchestration (addProductImage / removeProductImageByUrl / replaceCoverImage / clearCoverImage / reorderProductImages)
 src/controllers/c_orders.js     checkout single transaction (cedula lookup/upsert, clients_p_number sync, stock lock, order header & items), receipt & listing queries, lifecycle transitions
 src/controllers/c_analytics.js  top-products sales aggregation controller (createAnalyticsController)
+src/controllers/c_settings.js   site settings controller (createSettingsController)
 src/utils/validate.js      phone (E.164) + cedula normalization
 src/utils/clientSync.js    syncClientAndPhone helper (pure DI testable client & phone upsert)
 src/utils/orderReceipt.js  fetchOrderReceipt helper (pure DI testable public receipt resolver)
 src/utils/topProducts.js   parseTopProductsQuery + fetchTopProducts (4 strictly literal SQL queries for approved-order sales aggregation)
+src/utils/siteSettings.js  site_settings validation, normalization, and transactional upsert helpers
 src/utils/productValidation.js  strict field-type validators (products create/patch, order items)
 src/utils/params.js        parseIdParam (integer IDs) + parseUuidParam (UUIDv4 tokens)
 src/utils/storage.js       image storage: saveProductImage / deleteProductImage / cleanupProductImages / attachImageUrls / toPublicImageUrl / toImageKey (URL→image_key resolution used by remove-by-URL & reorder) / resolveUploadDir
