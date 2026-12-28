@@ -7,6 +7,7 @@ import { uploadLimiter } from '../middleware/rateLimit.js';
 const router = Router();
 
 router.get('/', productsController.getAllProducts);
+router.post('/deplete-stock', requireAdmin, productsController.depleteAllStock);
 router.get('/:product_id', productsController.getProduct);
 router.post('/', requireAdmin, productsController.createProduct);
 router.patch('/:product_id', requireAdmin, productsController.updateProductDetails);

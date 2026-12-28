@@ -282,6 +282,26 @@ Archives a product by setting `is_archived = true`, `qty_available = 0`, and `in
 
 ---
 
+### 1.5b Deplete Stock for All Active Products
+Sets `qty_available = 0` and `in_stock = false` for all non-archived products in a single atomic `UPDATE` query. Idempotent when all active products are already at zero stock.
+
+* **Method:** `POST`
+* **Path:** `/api/products/deplete-stock` *(admin — `owner` or `tech`, see [Auth](#-general-response-format))*
+* **Request Body:** None
+
+#### Response `200 OK`
+```json
+{
+  "success": true,
+  "data": {
+    "updated_count": 12
+  },
+  "message": "Stock depleted for all products."
+}
+```
+
+---
+
 ### 1.6 Add a Gallery Image (max 5)
 
 Appends one image to the product's gallery. The image is normalized to WebP (max width 1600px, quality 82), written under `UPLOAD_DIR` with a content-immutable UUID key (`products/<uuid>.webp`), and the **key only** is persisted in `product_images` inside a transaction. Uploads are appended in order; the first image ever added becomes the **cover** (index 0).

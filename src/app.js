@@ -92,24 +92,41 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
+    console.error('[error]', {
+        method: req.method,
+        url: req.originalUrl,
+        ip: req.ip,
+        origin: req.headers.origin,
+        userAgent: req.headers['user-agent'],
+        contentType: req.headers['content-type'],
+        contentLength: req.headers['content-length'],
+        type: err.type,
+        length: err.length,
+        limit: err.limit
+    });
     console.error(err.stack);
 
     let status = err.status || 500;
     let message = 'Internal server error.';
 
-    switch (err.code) {
-        case '22P02':
-            status = 400;
-            message = 'Invalid ID format.';
-            break;
-        case '23505':
-            status = 409;
-            message = 'Resource already exists.';
-            break;
-        case '23503':
-            status = 400;
-            message = 'Related resource does not exist.';
-            break;
+    if (err.type === 'entity.too.large') {
+        status = 413;
+        message = 'Request payload too large.';
+    } else {
+        switch (err.code) {
+            case '22P02':
+                status = 400;
+                message = 'Invalid ID format.';
+                break;
+            case '23505':
+                status = 409;
+                message = 'Resource already exists.';
+                break;
+            case '23503':
+                status = 400;
+                message = 'Related resource does not exist.';
+                break;
+        }
     }
 
     res.status(status).json({ success: false, message });

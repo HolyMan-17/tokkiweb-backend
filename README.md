@@ -23,6 +23,7 @@ PostgreSQL, Express.js and Node.JS backend for the Tokki online store.
 | `POST /api/products` | Create product |
 | `PATCH /api/products/:product_id` | Partial product update |
 | `DELETE /api/products/:product_id` | Soft-delete (archive) product |
+| `POST /api/products/deplete-stock` | Set stock to 0 for all active products (admin) |
 | `POST /api/products/:product_id/images` | Add a gallery image (multipart, max 5 per product, WebP-normalized) |
 | `DELETE /api/products/:product_id/images?url=` | Remove a gallery image by URL |
 | `PUT /api/products/:product_id/images/order` | Reorder gallery / set cover (`{ urls }`, first URL = cover) |

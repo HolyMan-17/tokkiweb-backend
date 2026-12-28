@@ -201,7 +201,29 @@ const fetchGalleryPayload = async (dbClient, productId) => {
     };
 };
 
+export const createDepleteAllStockHandler = ({ db: dbConn = db } = {}) => async (req, res, next) => {
+    try {
+        const result = await dbConn.query(
+            `
+            UPDATE tokki_shop.products
+            SET qty_available = 0, in_stock = FALSE
+            WHERE is_archived = FALSE AND (qty_available <> 0 OR in_stock = TRUE)
+            RETURNING product_id;
+            `
+        );
+        return res.status(200).json({
+            success: true,
+            data: { updated_count: result.rows.length },
+            message: 'Stock depleted for all products.'
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
 export const productsController = {
+    depleteAllStock: createDepleteAllStockHandler(),
+
     async getAllProducts(req, res, next){
         try{
             const category = req.query.category;
